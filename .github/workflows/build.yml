@@ -20,6 +20,10 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           COMMITS_JSON: ${{ toJson(github.event.commits) }}
         run: |
+          if [ -z "${BOT_TOKEN:-}" ]; then
+            echo "TELEGRAM_COMMITS_BOT secret not configured, skipping."
+            exit 0
+          fi
           REPO_URL="https://github.com/${REPO}"
           PUSHER_URL="https://github.com/${PUSHER}"
           BRANCH_URL="${REPO_URL}/tree/${BRANCH}"
@@ -79,6 +83,10 @@ jobs:
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_COMMIT_NOTIFICATION }}
         run: |
+          if [ -z "${DISCORD_WEBHOOK:-}" ]; then
+            echo "DISCORD_COMMIT_NOTIFICATION secret not configured, skipping."
+            exit 0
+          fi
           sudo apt-get install -y jq
           COMMITS=$(jq -r '.commits[].message' "$GITHUB_EVENT_PATH" | sed 's/^/- /')
           if [ -z "${COMMITS}" ]; then
@@ -119,8 +127,9 @@ jobs:
         run: |
           COMMIT_HASH=$(git rev-parse --short HEAD)
           BRANCH_NAME="${GITHUB_REF_NAME}"
+          BRANCH_SAFE="${BRANCH_NAME//\//-}"
           VERSION=$(jq -r .version update.json)
-          TEST_BUILD_ID="${COMMIT_HASH}@${BRANCH_NAME}"
+          TEST_BUILD_ID="${COMMIT_HASH}@${BRANCH_SAFE}"
           ZIP_NAME="Kavacha_${VERSION}-${TEST_BUILD_ID}"
           
           COMMIT_USERNAME="${{ github.event.head_commit.author.username }}"
@@ -160,7 +169,7 @@ jobs:
 
       - name: Update module.prop version
         run: |
-          sed -i "s/^version=.*/version=${VERSION}-test (${TEST_BUILD_ID})/" module/module.prop
+          sed -i "s|^version=.*|version=${VERSION}-test (${TEST_BUILD_ID})|" module/module.prop
           echo "Updated module.prop:"
           grep "^version=" module/module.prop
       
@@ -224,6 +233,10 @@ jobs:
           COMMIT_AUTHOR_URL: ${{ needs.build.outputs.commit_author_url }}
           COMMIT_URL: ${{ needs.build.outputs.commit_url }}
         run: |
+          if [ -z "${BOT_TOKEN:-}" ] && [ -z "${DISCORD_RELEASES:-}" ]; then
+            echo "No notification secrets configured, skipping release notification."
+            exit 0
+          fi
           COMMIT_MSG_RAW=$(git log -1 --pretty=format:'%B')
           COMMIT_AUTHOR="$COMMIT_USERNAME"
           
@@ -254,12 +267,16 @@ jobs:
           <a href="${RUN_URL}">- Workflow Run -</a>
           EOF
 
-          curl -sS "https://api.telegram.org/bot$BOT_TOKEN/sendDocument" \
-              -F chat_id="-1002271023118" \
-              -F message_thread_id="1314" \
-              -F document=@"${ZIP_NAME}.zip" \
-              -F thumb=@"$THUMB" \
-              -F caption="<tg_caption.txt" \
-              -F parse_mode="HTML"
-          curl -X POST -H "Content-Type: multipart/form-data" -F \
-            "payload_json=$PAYLOAD" -F "file=@$ZIP_NAME.zip" "$DISCORD_RELEASES"
+          if [ -n "${BOT_TOKEN:-}" ]; then
+            curl -sS "https://api.telegram.org/bot$BOT_TOKEN/sendDocument" \
+                -F chat_id="-1002271023118" \
+                -F message_thread_id="1314" \
+                -F document=@"${ZIP_NAME}.zip" \
+                -F thumb=@"$THUMB" \
+                -F caption="<tg_caption.txt" \
+                -F parse_mode="HTML"
+          fi
+          if [ -n "${DISCORD_RELEASES:-}" ]; then
+            curl -X POST -H "Content-Type: multipart/form-data" -F \
+              "payload_json=$PAYLOAD" -F "file=@$ZIP_NAME.zip" "$DISCORD_RELEASES"
+          fi
