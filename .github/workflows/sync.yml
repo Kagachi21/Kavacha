@@ -7,7 +7,20 @@ jobs:
   dispatch:
     runs-on: ubuntu-latest
     steps:
+      - name: Check sync token
+        id: check
+        env:
+          REPO_SYNC_PAT: ${{ secrets.REPO_SYNC_PAT }}
+        run: |
+          if [ -n "${REPO_SYNC_PAT:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "REPO_SYNC_PAT secret not configured, skipping repository dispatch."
+          fi
+
       - name: Trigger workflow
+        if: steps.check.outputs.enabled == 'true'
         uses: peter-evans/repository-dispatch@v4
         with:
           token: ${{ secrets.REPO_SYNC_PAT }}

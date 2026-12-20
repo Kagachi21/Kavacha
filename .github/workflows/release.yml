@@ -56,6 +56,21 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
 
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+          add-to-path: true
+
+      - name: Build Zygisk Logger
+        run: |
+          ndk-build -C zygisk/jni
+          mkdir -p module/zygisk_opt
+          cp zygisk/libs/arm64-v8a/libzygisk_logger.so module/zygisk_opt/arm64-v8a.so
+          cp zygisk/libs/armeabi-v7a/libzygisk_logger.so module/zygisk_opt/armeabi-v7a.so
+          cp zygisk/libs/x86/libzygisk_logger.so module/zygisk_opt/x86.so
+          cp zygisk/libs/x86_64/libzygisk_logger.so module/zygisk_opt/x86_64.so
+
       - name: Update module.prop version + versionCode
         run: |
           sed -i "s/^version=.*/version=${VERSION}/" module/module.prop
@@ -138,8 +153,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add module/module.prop update.json README.md
-          git commit -m "module_release: bump version to ${VERSION} [skip build]"
-          git push
+          if git diff --cached --quiet; then
+            echo "Version files already up to date, nothing to commit."
+          else
+            git commit -m "module_release: bump version to ${VERSION} [skip build]"
+            git push
+          fi
 
       - name: Create ZIP
         run: |
@@ -164,6 +183,10 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
+          if [ -z "${BOT_TOKEN:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN secret not configured, skipping."
+            exit 0
+          fi
           CHAT_ID="-1002271023118"
           THREAD_ID="347"
           VERSION="${{ github.event.inputs.releaseName || github.event.inputs.tag }}"
@@ -194,6 +217,10 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
+          if [ -z "${BOT_TOKEN:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN secret not configured, skipping."
+            exit 0
+          fi
           CHANNEL_ID="-1004444533072"
           VERSION="${{ github.event.inputs.releaseName || github.event.inputs.tag }}"
           CHANGELOG="$(cat CHANGELOG_TG.md)"

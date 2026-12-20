@@ -58,7 +58,9 @@ ui_print " "
 $BOOTMODE || abort "[!] Not supported to install in recovery"
 
 # check if adaway is detected or not.
-pm list packages | grep -q org.adaway && abort "[✗] Adaway detected, Please uninstall to prevent conflicts, backup your setup optionally before uninstalling in case you want to import your setup."
+if command -v pm >/dev/null 2>&1 && pm list packages 2>/dev/null | grep -q org.adaway; then
+    abort "[✗] Adaway detected, Please uninstall to prevent conflicts, backup your setup optionally before uninstalling in case you want to import your setup."
+fi
 
 # Add a persistent directory to save configuration
 ui_print "[*] Preparing Kavacha environment"
