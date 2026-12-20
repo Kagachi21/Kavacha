@@ -1,3 +1,10 @@
+# Fallback for installers that do not provide Magisk's grep_prop helper
+if ! type grep_prop >/dev/null 2>&1; then
+    grep_prop() {
+        grep "^$1=" "$2" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d '\r'
+    }
+fi
+
 ui_print '██╗  ██╗ █████╗ ██╗   ██╗ █████╗  ██████╗██╗  ██╗ █████╗ '
 ui_print '██║ ██╔╝██╔══██╗██║   ██║██╔══██╗██╔════╝██║  ██║██╔══██╗'
 ui_print '█████╔╝ ███████║██║   ██║███████║██║     ███████║███████║'
@@ -90,6 +97,11 @@ detect_key_press() {
     total_options=${1:-2}
     recommended_option=${2:-1}
 
+    if ! command -v getevent >/dev/null 2>&1; then
+        ui_print "[i] Volume key detection is unavailable in this installer; using default option: $recommended_option"
+        return "$recommended_option"
+    fi
+
     current=1
     start_time=$(date +%s)
 
@@ -104,7 +116,10 @@ detect_key_press() {
         fi
 
         # Block until we get any input
-        ev="$(getevent -qlc 1 2>/dev/null)" || continue
+        if ! ev="$(getevent -qlc 1 2>/dev/null)"; then
+            sleep 0.2
+            continue
+        fi
 
         case "$ev" in
             *KEY_VOLUMEUP*DOWN*)
@@ -327,6 +342,8 @@ elif [ ! -s "$MODPATH/system/etc/hosts" ]; then
     if ping -c 1 -W 5 8.8.8.8 >/dev/null 2>&1 || ping -c 1 -w 5 8.8.8.8 >/dev/null 2>&1; then
         has_internet=1
     elif curl -fsS --max-time 5 https://raw.githubusercontent.com >/dev/null 2>&1; then
+        has_internet=1
+    elif wget -q -T 5 -O /dev/null https://raw.githubusercontent.com >/dev/null 2>&1; then
         has_internet=1
     fi
     if [ "$has_internet" -eq 1 ]; then

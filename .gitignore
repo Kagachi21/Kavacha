@@ -3,3 +3,5 @@
 
 # webui debug
 /module/webroot
+# local build artifacts
+/dist
