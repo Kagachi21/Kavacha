@@ -1,8 +1,13 @@
 [
     {
+        "username": "Kagachi21",
+        "type": "Maintainer",
+        "description": "Kavacha rework, rebrand & maintenance"
+    },
+    {
         "username": "ZG089",
         "type": "Founder",
-        "description": "Main developer"
+        "description": "Original Re-Malwack founder & main developer"
     },
     {
         "username": "KOWX712",

@@ -2,8 +2,8 @@ import { spawn, exec, toast, getPackagesInfo } from 'kernelsu-alt';
 import '@material/web/all.js';
 import ReMalwareIcon from './assets/Re-Malware.svg?raw';
 
-const basePath = "/data/adb/Re-Malwack";
-const modulePath = "/data/adb/modules/Re-Malwack";
+const basePath = "/data/adb/Kavacha";
+const modulePath = "/data/adb/modules/Kavacha";
 const CONFIG_PATH = `${basePath}/config.sh`;
 
 const filePaths = {
@@ -30,10 +30,9 @@ let isShellRunning = false;
 
 // Link redirect
 const links = [
-    { element: 'telegram', url: 'https://t.me/Re_Malwack' },
-    { element: 'github', url: 'https://github.com/ZG089/Re-Malwack' },
-    { element: 'xda', url: 'https://xdaforums.com/t/re-malwack-revival-of-malwack-module.4690049/' },
-    { element: 'sponsor', url: 'https://buymeacoffee.com/zg089' }
+    { element: 'github', url: 'https://github.com/Kagachi21/Kavacha' },
+    { element: 'issues', url: 'https://github.com/Kagachi21/Kavacha/issues' },
+    { element: 'upstream', url: 'https://github.com/ZG089/Re-Malwack' }
 ];
 
 let initAboutMenu = false;
@@ -125,7 +124,7 @@ async function checkMount() {
         if (mountCard) {
             mountCard.onclick = () => {
                 mountText.textContent = "Attempting to remount...";
-                const remountResult = spawn('sh', [`${modulePath}/rmlwk.sh`, `--remount-hosts`]);
+                const remountResult = spawn('sh', [`${modulePath}/kavacha.sh`, `--remount-hosts`]);
                 remountResult.on('exit', (code) => {
                     if (code === 0) {
                         mountBox.classList.remove('display-flex');
@@ -161,10 +160,12 @@ async function checkMount() {
 
 // Function to check if running in MMRL
 async function checkMMRL() {
-    if (typeof $Re_Malwack !== 'undefined' && Object.keys($Re_Malwack).length > 0) {
+    const mmrl = typeof $Kavacha !== 'undefined' ? $Kavacha
+        : (typeof $Re_Malwack !== 'undefined' ? $Re_Malwack : null);
+    if (mmrl && Object.keys(mmrl).length > 0) {
         // Set status bars theme based on device theme
         try {
-            $Re_Malwack.setLightStatusBars(!window.matchMedia('(prefers-color-scheme: dark)').matches)
+            mmrl.setLightStatusBars(!window.matchMedia('(prefers-color-scheme: dark)').matches)
         } catch (error) {
             console.error("Error setting status bars theme:", error)
         }
@@ -200,7 +201,7 @@ async function getStatus() {
     const disableText = document.getElementById('disable-text');
     const idleWarningBox = document.getElementById('idle-warning-box');
 
-    const result = await exec("cat /data/adb/Re-Malwack/counts/blocked_mod.count");
+    const result = await exec("cat /data/adb/Kavacha/counts/blocked_mod.count");
 
     const idleCheck = await exec(`[ -f "${basePath}/mode_ready" ]`);
     if (idleWarningBox) {
@@ -418,12 +419,17 @@ async function checkBlockStatus() {
 }
 
 /**
- * Run rmlwk command and show stdout in terminal
- * @param {string} commandOption - rmlwk --option
+ * Run kavacha command and show stdout in terminal
+ * @param {string} commandOption - kavacha --option
  * @param {boolean} showTerminal - show terminal
  * @returns {Promise<boolean>} - true if the command was successful
  */
 function performAction(commandOption, showTerminal = true) {
+    if (isShellRunning) {
+        return Promise.resolve(false);
+    }
+    isShellRunning = true;
+
     const terminal = document.querySelector('.terminal');
     const terminalContent = document.getElementById('terminal-output-text');
     const backBtn = document.getElementById('aciton-back-btn');
@@ -505,12 +511,9 @@ function performAction(commandOption, showTerminal = true) {
         loadingOverlay.classList.add('show');
     }
 
-    if (isShellRunning) return;
-
-    isShellRunning = true;
     return new Promise((resolve) => {
         const args = commandOption.trim().split(/\s+/);
-        const output = spawn('sh', [`${modulePath}/rmlwk.sh`, ...args], { env: { MAGISKTMP: 'true', WEBUI: 'true' } });
+        const output = spawn('sh', [`${modulePath}/kavacha.sh`, ...args], { env: { MAGISKTMP: 'true', WEBUI: 'true' } });
         let firstData = true;
         const removeWaiting = () => {
             if (firstData) {
@@ -663,7 +666,7 @@ async function updateDnsSubmenuState() {
 
 // Function to export logs
 async function exportLogs() {
-    const result = await exec(`sh ${modulePath}/rmlwk.sh --export-logs --quiet`);
+    const result = await exec(`sh ${modulePath}/kavacha.sh --export-logs --quiet`);
     if (result.errno === 0) {
         showPrompt(result.stdout.trim(), true, 3000);
     } else {
@@ -703,7 +706,7 @@ async function exportSettings(targetDir) {
         String(now.getHours()).padStart(2, '0') +
         String(now.getMinutes()).padStart(2, '0') +
         String(now.getSeconds()).padStart(2, '0');
-    const targetPath = `${targetDir}/Re-Malwack-settings_${logDate}.tar.gz`;
+    const targetPath = `${targetDir}/Kavacha-settings_${logDate}.tar.gz`;
     const result = await exec(
         `cd ${basePath} && tar -czf "${targetPath}" --exclude='./logs' --exclude='./logs/*' --exclude='./counts' --exclude='./counts/*' . 2>/dev/null || exit 1`
     );
@@ -873,7 +876,7 @@ function handleAdd(fileType) {
         addBtn.disabled = true;
         showPrompt(`Adding rule…`, true, 3000);
         const output = [];
-        const result = spawn('sh', [`${modulePath}/rmlwk.sh`, '--custom-rule', 'add', ipValue, domValue], { env: { MAGISKTMP: 'true' } });
+        const result = spawn('sh', [`${modulePath}/kavacha.sh`, '--custom-rule', 'add', ipValue, domValue], { env: { MAGISKTMP: 'true' } });
         result.stdout.on('data', (data) => output.push(data));
         result.on('exit', async (code) => {
             addBtn.disabled = false;
@@ -902,7 +905,7 @@ function handleAdd(fileType) {
 
     // Split inputValue by spaces for all fileTypes so that multiple items are passed as separate arguments
     const args = [];
-    args.push(`${modulePath}/rmlwk.sh`, `--${fileType}`, 'add', ...inputValue.split(/\s+/));
+    args.push(`${modulePath}/kavacha.sh`, `--${fileType}`, 'add', ...inputValue.split(/\s+/));
 
     const result = spawn('sh', args, { env: { MAGISKTMP: 'true' } });
     result.stdout.on('data', (data) => output.push(data));
@@ -1464,7 +1467,7 @@ async function loadFile(fileType) {
 function editLine(fileType, lines, action = "remove") {
     showPrompt(`${action === 'remove' ? 'Removing' : action === 'enable' ? 'Enabling' : 'Disabling'} entries…`, true, 3000);
     const output = [];
-    const result = spawn('sh', [`${modulePath}/rmlwk.sh`, `--${fileType}`, action, ...lines], { env: { MAGISKTMP: 'true' } });
+    const result = spawn('sh', [`${modulePath}/kavacha.sh`, `--${fileType}`, action, ...lines], { env: { MAGISKTMP: 'true' } });
     result.stdout.on('data', (data) => output.push(data));
     result.on('exit', (code) => {
         if (code === 0) {
@@ -1525,12 +1528,12 @@ function openEditDialog(fileType, currentLine, onSuccess) {
         let result;
         if (fileType === 'custom-source') {
             // Use spawn so stdout is captured — await exec() drops output on KSU WebUI
-            // Use rmlwk --custom-source edit so profile tracking files (_added.txt /
+            // Use kavacha --custom-source edit so profile tracking files (_added.txt /
             // user profile file) are kept in sync — raw sed would bypass tracking
             // and cause names to be lost on the next profile switch or hosts update.
             // Pass old_url, new_url, new_name as three separate args — no spaces in any single arg
             // Shell assembles new_line itself to avoid KSU spawn space-splitting the name
-            result = spawn('sh', [`${modulePath}/rmlwk.sh`, '--custom-source', 'edit', domain, newDomain, newName], { env: { MAGISKTMP: 'true' } });
+            result = spawn('sh', [`${modulePath}/kavacha.sh`, '--custom-source', 'edit', domain, newDomain, newName], { env: { MAGISKTMP: 'true' } });
         } else {
             result = spawn('sh', ['-c', `sed -i 's|${escapeLine(currentLine)}|${escapeLine(newLine)}|' "${targetFile}"`]);
         }
@@ -1563,7 +1566,7 @@ function setupPrank() {
     const today = new Date();
     if (today.getMonth() !== 3 || today.getDate() !== 1) {
         // Not April 1st, revert Easter Egg changes if any
-        document.getElementById('module-name').textContent = "Re-Malwack";
+        document.getElementById('module-name').textContent = "Kavacha";
         const statusText = document.getElementById('status-text');
         if (statusText && statusText.previousElementSibling && statusText.previousElementSibling.textContent === "Allowed Ads") {
             statusText.previousElementSibling.textContent = "Blocked Entries";
@@ -1572,7 +1575,7 @@ function setupPrank() {
     }
 
     // April 1st Easter Egg
-    document.getElementById('module-name').textContent = "Re-Malware";
+    document.getElementById('module-name').textContent = "Kavacha | Malware Edition";
 
     // Change Blocked Entries to Allowed Ads
     const statusText = document.getElementById('status-text');
@@ -1624,7 +1627,7 @@ async function loadTheme(themeName) {
 
 /**
  * Setup WebUI color theme
- * localStorage: remalwack_theme - theme name
+ * localStorage: kavacha_theme - theme name
  * @return {Promise<void>}
  */
 async function setupTheme() {
@@ -1645,7 +1648,14 @@ async function setupTheme() {
         themeSelect.innerHTML = '';
 
         const options = [...Object.keys(cachedThemeData.schemes), 'system'];
-        const savedTheme = localStorage.getItem('remalwack_theme') || 'system';
+        // Migrate legacy Re-Malwack theme preference
+        const legacyTheme = localStorage.getItem('remalwack_theme');
+        if (legacyTheme && !localStorage.getItem('kavacha_theme')) {
+            localStorage.setItem('kavacha_theme', legacyTheme);
+            localStorage.removeItem('remalwack_theme');
+        }
+        const savedTheme = localStorage.getItem('kavacha_theme') || 'system';
+        let currentTheme = savedTheme;
 
         options.forEach(key => {
             const option = document.createElement('md-menu-item');
@@ -1667,16 +1677,17 @@ async function setupTheme() {
         await loadTheme(savedTheme);
 
         const setNewTheme = async (themeName) => {
+            currentTheme = themeName;
             if (themeName === 'system') {
-                localStorage.removeItem('remalwack_theme');
+                localStorage.removeItem('kavacha_theme');
             } else {
-                localStorage.setItem('remalwack_theme', themeName);
+                localStorage.setItem('kavacha_theme', themeName);
             }
             await loadTheme(themeName);
         }
 
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-            if (themeSelect.value === 'system') {
+            if (currentTheme === 'system') {
                 loadTheme('system');
             }
         });
@@ -1764,7 +1775,7 @@ function setupProfile() {
 
         loadingOverlay.classList.add('show');
         profileDialog.close();
-        const result = spawn(`sh ${modulePath}/rmlwk.sh --profile ${selectedProfileName}`);
+        const result = spawn(`sh ${modulePath}/kavacha.sh --profile ${selectedProfileName}`);
         result.on('exit', (code) => {
             loadingOverlay.classList.remove('show');
             if (code !== 0 && !import.meta.env.DEV) {
@@ -2028,7 +2039,7 @@ function setupProfile() {
                             if (currentProfile === name) {
                                 currentProfile = 'default';
                                 setActiveProfile('default');
-                                spawn(`sh ${modulePath}/rmlwk.sh --profile default`).on('exit', () => {
+                                spawn(`sh ${modulePath}/kavacha.sh --profile default`).on('exit', () => {
                                     ["custom-source"].forEach(loadFile);
                                 });
                             }
@@ -2046,7 +2057,7 @@ function setupProfile() {
                         profileDialog.close();
                         window.showResetProfileConfirm(capitalize(name), () => {
                             loadingOverlay.classList.add('show');
-                            const result = spawn(`sh ${modulePath}/rmlwk.sh --reset-profile ${name}`);
+                            const result = spawn(`sh ${modulePath}/kavacha.sh --reset-profile ${name}`);
                             result.on('exit', (code) => {
                                 loadingOverlay.classList.remove('show');
                                 if (code !== 0 && !import.meta.env.DEV) {
@@ -2057,7 +2068,7 @@ function setupProfile() {
                                 showPrompt(`Profile ${capitalize(name)} reset to defaults`);
                                 if (currentProfile === name) {
                                     setActiveProfile(name);
-                                    spawn(`sh ${modulePath}/rmlwk.sh --profile ${name}`).on('exit', () => {
+                                    spawn(`sh ${modulePath}/kavacha.sh --profile ${name}`).on('exit', () => {
                                         ["custom-source"].forEach(loadFile);
                                     });
                                 }
@@ -2125,7 +2136,7 @@ function setupProfile() {
             renderProfileList();
 
             loadingOverlay.classList.add('show');
-            const switchResult = spawn(`sh ${modulePath}/rmlwk.sh --profile ${nameVal}`);
+            const switchResult = spawn(`sh ${modulePath}/kavacha.sh --profile ${nameVal}`);
             switchResult.on('exit', (code) => {
                 loadingOverlay.classList.remove('show');
                 if (code !== 0 && !import.meta.env.DEV) {
@@ -2954,9 +2965,17 @@ function dnsShowToolbox(appCbs, listRoot) {
                         return;
                     }
                     hide();
-                    exec(`sh ${modulePath}/rmlwk.sh --whitelist add ${domains.join(' ')} > /dev/null 2>&1 &`);
+                    const wlResult = spawn('sh', [`${modulePath}/kavacha.sh`, '--whitelist', 'add', ...domains], { env: { MAGISKTMP: 'true', WEBUI: 'true' } });
                     showPrompt(`Whitelisting ${domains.length} domain${domains.length > 1 ? 's' : ''}…`, true, 3000);
-                    setTimeout(() => { loadFile('whitelist'); getStatus(); }, 1500);
+                    wlResult.on('exit', (code) => {
+                        if (code === 0) {
+                            showPrompt(`Whitelisted ${domains.length} domain${domains.length > 1 ? 's' : ''}`, true);
+                        } else {
+                            showPrompt('Failed to whitelist selected domains', false);
+                        }
+                        loadFile('whitelist');
+                        getStatus();
+                    });
                 }
             }
         ]

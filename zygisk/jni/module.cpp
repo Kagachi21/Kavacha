@@ -17,8 +17,11 @@
 #include "zygisk.hpp"
 #include "xhook/xhook.h"
 
-#define TAG  "Zygisk-RmlwkDnsLogger"
+#define TAG  "Zygisk-KavachaDnsLogger"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+
+static const char *KAVACHA_DIR        = "/data/adb/Kavacha";
+static const char *KAVACHA_LEGACY_DIR = "/data/adb/Re-Malwack";
 
 #ifndef F_SETPIPE_SZ
 #define F_SETPIPE_SZ 1031
@@ -297,14 +300,17 @@ static bool g_relay_up  = false;
  * (no-op).  Called periodically and once on relay shutdown. */
 static void flush_count_to_disk(unsigned long long delta) {
     if (delta == 0) return;
-    mkdir("/data/adb/Re-Malwack/counts", 0755);
-    FILE *f = fopen("/data/adb/Re-Malwack/counts/dns.count", "r+");
+    char dir[128], path[160];
+    snprintf(dir, sizeof(dir), "%s/counts", KAVACHA_DIR);
+    snprintf(path, sizeof(path), "%s/counts/dns.count", KAVACHA_DIR);
+    mkdir(dir, 0755);
+    FILE *f = fopen(path, "r+");
     unsigned long long current_count = 0;
     if (f) {
         if (fscanf(f, "%llu", &current_count) != 1) current_count = 0;
         rewind(f);
     } else {
-        f = fopen("/data/adb/Re-Malwack/counts/dns.count", "w");
+        f = fopen(path, "w");
     }
     if (f) {
         current_count += delta;
@@ -394,9 +400,12 @@ static int ensure_relay() {
     }
 
     /* make sure the log directory exists */
-    mkdir("/data/adb/Re-Malwack/logs", 0755);
+    char logs_dir[128], log_path[160];
+    snprintf(logs_dir, sizeof(logs_dir), "%s/logs", KAVACHA_DIR);
+    snprintf(log_path, sizeof(log_path), "%s/logs/dns.log", KAVACHA_DIR);
+    mkdir(logs_dir, 0755);
 
-    int logfd = open("/data/adb/Re-Malwack/logs/dns.log",
+    int logfd = open(log_path,
                      O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (logfd < 0) {
         LOGE("relay: cannot open dns.log (%d)", errno);
@@ -442,7 +451,14 @@ static int ensure_relay() {
 static void companion_handler(int client) {
     uint8_t enabled = 0;
 
-    FILE *cfg = fopen("/data/adb/Re-Malwack/config.sh", "r");
+    char cfg_path[160];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/config.sh", KAVACHA_DIR);
+    FILE *cfg = fopen(cfg_path, "r");
+    if (!cfg) {
+        /* Fallback to legacy Re-Malwack data directory if migration has not run yet */
+        snprintf(cfg_path, sizeof(cfg_path), "%s/config.sh", KAVACHA_LEGACY_DIR);
+        cfg = fopen(cfg_path, "r");
+    }
     if (cfg) {
         char line[256];
         while (fgets(line, sizeof(line), cfg)) {

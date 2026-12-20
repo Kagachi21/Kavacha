@@ -1,3 +1,51 @@
+## v9.0
+
+### Full Rebrand to Kavacha
+- Module ID, paths and scripts renamed: `/data/adb/Kavacha`, `/data/adb/modules/Kavacha`, `kavacha.sh`, `kavacha_functions.sh`
+- **Automatic migration** of legacy `/data/adb/Re-Malwack` data (config, profiles, sources, lists, cache, logs) during installation and on first run
+- Legacy `rmlwk` command is kept as an alias for `kavacha`; legacy module directories are detected and migrated
+- WebUI, README, update metadata, CI workflows and Zygisk logger paths updated to Kavacha
+
+### Bug Fixes
+
+**Core**
+- Fixed hosts file being replaced instead of rewritten in place (bind-mount inode could be lost)
+- Fixed `setConfigProperty` corrupting values containing `&`, `/` or `|`
+- Fixed blacklist entries and custom rules being lost after `--reset` or hosts updates
+- Fixed whitelist sanitization (scheme/path/port/whitespace) and wildcard whitelist patterns never matching domains during hosts install
+- Fixed `--auto-update enable` failing when auto-update was already enabled (now reconfigures the scheduler)
+- Fixed disabling auto-update killing unrelated `crond` processes
+- Fixed `service.sh` defining duplicate cron helpers, using a top-level `return`, and not reading the configured interval
+- Fixed `post-fs-data.sh` relying on `grep_prop` (not available there) and using `==` (non-POSIX)
+- Fixed `customize.sh`/`import.sh` bashisms (`&>`, `$'\n'`, `==`, brace expansion) and profile key quoting
+- Fixed `--whitelist`, `--blacklist` and `--custom-rule` not dropping their own option arguments (broken `shift_n` helper)
+- Fixed fallback auto-update script execution without relying on its shebang
+- Fixed `kavacha` aborting when `clear` fails in non-TTY environments (WebUI / action button)
+- Fixed `host_process` duplicating localhost entries and over-matching `*localhost*` hosts
+- Fixed blocklist toggle disabling not updating counts/config, and downloads overwriting good caches on failure
+
+**WebUI**
+- Fixed action race when a shell command is already running (`performAction` now guards before touching the UI)
+- Fixed system theme change listener (previously compared a never-set value)
+- Fixed DNS log whitelisting firing a fire-and-forget background command (now spawns and refreshes on exit)
+- Fixed duplicate `type` attribute on the edit-domain field
+- Migrated saved theme preference key from `remalwack_theme` to `kavacha_theme`
+
+### Features
+
+**CLI**
+- Added `--query-domain / -q`, `--status / -st`, `--version / -v`, `--reset-profile / -rp`, `--remount-hosts`, `--action-mode / -am`
+- Auto-update intervals: `kavacha -a enable <hours>`, `kavacha -a interval <hours>` (1–24h / `daily`)
+- Wildcard whitelist patterns (`*.domain`, `*suffix`, `prefix*`) are now persisted and honoured on every update
+- Input validation for custom rules (IPv4/IPv6) and domains; clearer error messages
+- Download and host-processing pipelines validate responses and preserve previous caches on failure
+- Parallel downloads/processing with conservative concurrency limits
+
+**WebUI & Docs**
+- Rebranded UI, about dialog links (GitHub, issues, original project) and contributor credits
+- README rewritten for Kavacha with migration notes and updated command reference
+
+
 ## v8.2
 
 ### Bug Fixes

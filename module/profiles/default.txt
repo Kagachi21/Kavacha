@@ -1,5 +1,5 @@
 # Default Profile Hosts Sources
-# DESC: Re-Malwack's OG Default hosts sources list
+# DESC: Kavacha's default hosts sources list
 https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts # StevenBlack Unified hosts
 https://hagezi-mirror.dnsbunker.org/hosts/pro.txt # Hagezi Pro
 https://badmojr.github.io/1Hosts/Lite/hosts.txt # 1Hosts Lite

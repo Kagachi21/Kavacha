@@ -1,10 +1,9 @@
 {
 	"license": "GPL-3.0",
-	"support": "https://t.me/Re_Malwack",
-	"donate": "http://buymeacoffee.com/ZG089",
-	"cover": "https://raw.githubusercontent.com/ZG089/Re-Malwack/main/assets/update.png",
-	"icon": "https://raw.githubusercontent.com/ZG089/Re-Malwack/main/assets/logo.png",
-	"homepage": "https://zg.is-a.dev/re-malwack/",
+	"support": "https://github.com/Kagachi21/Kavacha/issues",
+	"cover": "https://raw.githubusercontent.com/Kagachi21/Kavacha/main/assets/update.png",
+	"icon": "https://raw.githubusercontent.com/Kagachi21/Kavacha/main/assets/logo.png",
+	"homepage": "https://github.com/Kagachi21/Kavacha",
 	"categories": [
         "Adblocking and Hosts Files",
         "APatch",
@@ -18,5 +17,5 @@
     ],
 	"require": [],
 	"screenshots": [],
-	"readme": "https://raw.githubusercontent.com/ZG089/Re-Malwack/refs/heads/main/README.md"
+	"readme": "https://raw.githubusercontent.com/Kagachi21/Kavacha/refs/heads/main/README.md"
 }

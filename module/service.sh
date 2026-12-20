@@ -1,10 +1,11 @@
 #!/system/bin/sh
-# This is the service script of Re-Malwack
+# This is the service script of Kavacha
 # It is executed during device boot
 
-# =========== Variables ===========
+# ==================== Variables ====================
 MODDIR="${0%/*}"
-persist_dir="/data/adb/Re-Malwack"
+persist_dir="/data/adb/Kavacha"
+legacy_persist_dir="/data/adb/Re-Malwack"
 zn_module_dir="/data/adb/modules/hostsredirect"
 system_hosts="/system/etc/hosts"
 is_zn_detected=0
@@ -13,50 +14,44 @@ PATH=/data/adb/ap/bin:/data/adb/ksu/bin:/data/adb/magisk:/data/data/com.termux/f
 JOB_DIR="$persist_dir/auto_update"
 JOB_FILE="$JOB_DIR/root"
 LOGFILE="$persist_dir/logs/service.log"
-rmlwkExec=true
+kavachaExec=true
 
-# =========== Functions ===========
-# Load Re-Malwack core functions
-. "$MODDIR/rmlwk_functions.sh"
+# Migrate legacy Re-Malwack data directory if kavacha.sh has not run yet
+if [ ! -d "$persist_dir" ] && [ -d "$legacy_persist_dir" ]; then
+    mv "$legacy_persist_dir" "$persist_dir" 2>/dev/null || cp -a "$legacy_persist_dir" "$persist_dir" 2>/dev/null || true
+fi
 
-# Detect cron provider
-detect_cron_provider() {
-    if command -v busybox >/dev/null 2>&1 && busybox crond --help >/dev/null 2>&1; then
-        echo busybox
-    elif command -v toybox >/dev/null 2>&1 && toybox crond --help >/dev/null 2>&1; then
-        echo toybox
-    else
-        return 1
-    fi
-}
+# ==================== Preparation ====================
+# Load Kavacha core functions
+. "$MODDIR/kavacha_functions.sh"
 
-# Helper function for applets usage
-cron_cmd() {
-    case "$CRON_PROVIDER" in
-        busybox) echo "busybox $1" ;;
-        toybox)  echo "toybox $1" ;;
-    esac
-}
+# Creating runtime directories in case they do not exist
+mkdir -p "$persist_dir/logs" "$persist_dir/counts" "$persist_dir/profiles" "$persist_dir/cache"
 
-#  =========== Preparation ===========
-
-# 1 - Sourcing config file
-. $persist_dir/config.sh
-
-# 2 - creating logs dir in case if not created
-mkdir -p "$persist_dir/logs"
-# 3 - Remove previous logs (preserve dns.log, Zygisk companion may already have it open)
+# Remove previous logs (preserve dns.log, Zygisk companion may already have it open)
 find "$persist_dir/logs" -maxdepth 1 -type f ! -name 'dns.log' -delete 2>/dev/null
 
-# 4 - Log errors
+# Log errors
 exec 2>>"$persist_dir/logs/service.log"
 
-# 4.1 - Log module version and service start
-version=$(grep '^version=' "$MODDIR/module.prop" | cut -d= -f2-)
-log_message INFO "service.sh Started"
-log_message INFO "Re-Malwack Version: $version"
+# Sourcing config file and applying safe defaults
+[ -f "$persist_dir/config.sh" ] && . "$persist_dir/config.sh"
+profile="${profile:-default}"
+daily_update="${daily_update:-0}"
+auto_update_interval="${auto_update_interval:-12}"
+dns_logging="${dns_logging:-0}"
+action_mode="${action_mode:-0}"
+adblock_switch="${adblock_switch:-0}"
+for bl in porn gambling fakenews social trackers safebrowsing; do
+    eval "block_${bl}=\${block_${bl}:-0}"
+done
 
-# 5 - Check if zygisk host redirect module is enabled
+# Log module version and service start
+version=$(grep '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)
+log_message INFO "service.sh Started"
+log_message INFO "Kavacha Version: $version"
+
+# Check if zygisk host redirect module is enabled
 if [ -d "$zn_module_dir" ] && [ ! -f "$zn_module_dir/disable" ] && [ ! -f "$zn_module_dir/remove" ]; then
     is_zn_detected=1
     hosts_file="/data/adb/hostsredirect/hosts"
@@ -66,14 +61,7 @@ else
     log_message INFO "Using standard mount method with $MODDIR/system/etc/hosts"
 fi
 
-# 5.1 - Determine mode based on zn-hostsredirect detection
-if [ "$is_zn_detected" -eq 1 ]; then
-    mode="hosts mount mode: zn-hostsredirect"
-else
-    mode="hosts mount mode: Standard mount"
-fi
-
-# 6 - Module status determination preparations
+# Module status determination preparations
 mount_failed=0
 remount_hosts || mount_failed=1
 mkdir -p "$persist_dir/counts"
@@ -81,11 +69,24 @@ refresh_blocked_counts
 last_mod=$(stat -c '%y' "$hosts_file" 2>/dev/null | cut -d'.' -f1)
 log_message INFO "System hosts entries count: $blocked_sys"
 log_message INFO "Module hosts entries count: $blocked_mod"
-[ -s "$persist_dir/custom_rules.txt" ] && custom_entries=$(wc -l < "$persist_dir/custom_rules.txt") || custom_entries=0
+log_message INFO "Last hosts file update was in: $last_mod"
+if [ -s "$persist_dir/custom_rules.txt" ]; then
+    custom_entries=$(awk 'NF && $1 !~ /^#/ { n++ } END { print n + 0 }' "$persist_dir/custom_rules.txt")
+else
+    custom_entries=0
+fi
 log_message INFO "Custom rules entries count: $custom_entries"
-[ -s "$persist_dir/blacklist.txt" ] && blacklist_count=$(grep -c '^[^#[:space:]]' "$persist_dir/blacklist.txt") || blacklist_count=0
+if [ -s "$persist_dir/blacklist.txt" ]; then
+    blacklist_count=$(awk 'NF && $1 !~ /^#/ { n++ } END { print n + 0 }' "$persist_dir/blacklist.txt")
+else
+    blacklist_count=0
+fi
 log_message INFO "Blacklist entries count: $blacklist_count"
-[ -s "$persist_dir/whitelist.txt" ] && whitelist_count=$(grep -c '^[^#[:space:]]' "$persist_dir/whitelist.txt") || whitelist_count=0
+if [ -s "$persist_dir/whitelist.txt" ]; then
+    whitelist_count=$(awk 'NF && $1 !~ /^#/ { n++ } END { print n + 0 }' "$persist_dir/whitelist.txt")
+else
+    whitelist_count=0
+fi
 log_message INFO "Whitelist entries count: $whitelist_count"
 if [ -f "$persist_dir/counts/sources.counts" ]; then
     while IFS="|" read -r src count; do
@@ -105,20 +106,33 @@ if [ -f "$persist_dir/counts/blocklists.counts" ]; then
     done < "$persist_dir/counts/blocklists.counts"
 fi
 
-# =========== Main script logic ===========
+# ==================== Main script logic ====================
 
-# symlink rmlwk to manager path
+# Helper: expose the CLI in a manager bin directory
+link_cli() {
+    local bindir="$1" name
+    [ -n "$bindir" ] && [ -d "$bindir" ] || return 0
+    for name in kavacha rmlwk; do
+        if [ ! -e "$bindir/$name" ] && [ ! -L "$bindir/$name" ]; then
+            ln -sf "$MODDIR/kavacha.sh" "$bindir/$name" 2>/dev/null && log_message SUCCESS "symlink created at $bindir/$name"
+        fi
+    done
+}
+
+# Symlink kavacha (and legacy rmlwk alias) to manager path
 if [ "$KSU" = "true" ]; then
     log_message INFO "Root manager: KernelSU"
-    [ -L "/data/adb/ksu/bin/rmlwk" ] || ln -sf "$MODDIR/rmlwk.sh" "/data/adb/ksu/bin/rmlwk" && log_message SUCCESS "symlink created at /data/adb/ksu/bin/rmlwk"
+    link_cli "/data/adb/ksu/bin"
 elif [ "$APATCH" = "true" ]; then
     log_message INFO "Root manager: APatch"
-    [ -L "/data/adb/ap/bin/rmlwk" ] || ln -sf "$MODDIR/rmlwk.sh" "/data/adb/ap/bin/rmlwk" && log_message SUCCESS "symlink created at /data/adb/ap/bin/rmlwk"
+    link_cli "/data/adb/ap/bin"
 else
     log_message INFO "Root manager: Magisk"
+    magisktmp=""
     [ -w /sbin ] && magisktmp=/sbin
     [ -w /debug_ramdisk ] && magisktmp=/debug_ramdisk
-    ln -sf "$MODDIR/rmlwk.sh" "$magisktmp/rmlwk" && log_message SUCCESS "symlink created at $magisktmp/rmlwk"
+    [ -n "$magisktmp" ] && link_cli "$magisktmp"
+    link_cli "/data/adb/magisk"
 fi
 
 if [ "$dns_logging" = "1" ]; then
@@ -130,105 +144,63 @@ else
     [ -f "$persist_dir/logs/dns.log" ] && rm -f "$persist_dir/logs/dns.log" 2>/dev/null
 fi
 
-# Here goes the part where we actually determine module status
+# Clear one-shot flags
 rm -f "$persist_dir/reboot_required"
-if [ -f "$persist_dir/mode_ready" ] && [ "$blocked_mod" -gt 0 ]; then
-    # Clear mode_ready flag if hosts file has blocked entries
-    rm -f "$persist_dir/mode_ready"
-    log_message INFO "Cleared mode_ready flag, hosts file has $blocked_mod blocked entries"
-fi
 
-if [ "$mount_failed" -eq 1 ]; then
-    status_msg="Status: ❌ Critical Error Detected (Hosts Mount Failure). Please check your root manager settings and disable any conflicted module(s)."
-else
-    [ -z "$profile" ] && profile="default"
-    capitalized_profile="$(echo "$profile" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
-    if [ "$dns_logging" = "1" ]; then
-        if [ -f "$persist_dir/counts/dns.count" ]; then
-            dns_count=$(cat "$persist_dir/counts/dns.count" 2>/dev/null)
-            [ -z "$dns_count" ] && dns_count="0"
-            dns_status=" | 🔍 DNS Logging: ON ($dns_count blocked)"
-        else
-            dns_status=" | 🔍 DNS Logging: ON"
-        fi
-    else
-        dns_status=""
-    fi
-
-    if [ -f "$persist_dir/mode_ready" ]; then
-        status_msg="Status: Protection is idle 💤 (Awaiting hosts update) | ⚙️ Profile: $capitalized_profile${dns_status}"
-    elif is_protection_paused; then
-        status_msg="Status: Protection is paused ⏸️ | ⚙️ Profile: $capitalized_profile${dns_status}"
-    elif is_default_hosts; then
-        if [ "$blacklist_count" -gt 0 ]; then
-            plural="entries are active"
-            [ "$blacklist_count" -eq 1 ] && plural="entry is active"
-            status_msg="Status: Protection is reset ❌ | Only $blacklist_count blacklist $plural | ⚙️ Profile: $capitalized_profile${dns_status}"
-        else
-            status_msg="Status: Protection is reset ❌ | ⚙️ Profile: $capitalized_profile${dns_status}"
-        fi
-    elif [ "$blocked_mod" -ge 0 ]; then
-        # Set success message if not set to error
-        if [ -z "$status_msg" ]; then
-            if [ "$(date +%m%d)" = "0401" ]; then
-                blocking_info="Loaded $blocked_mod malware"
-                [ "$blacklist_count" -gt 0 ] && blocking_info="Loaded $((blocked_mod - blacklist_count)) malware + $blacklist_count (blacklist)"
-                status_msg="Status: Protection is Vulnerable ✅ | $blocking_info | ⚙️ Profile: $capitalized_profile${dns_status}"
-                [ "$whitelist_count" -gt 0 ] && status_msg="$status_msg | Whitelist: $whitelist_count"
-                [ "$custom_entries" -gt 0 ] && status_msg="$status_msg | Custom rules: $custom_entries"
-                [ -n "$enabled_blocklists" ] && status_msg="$status_msg | Enabled Allowlists:$enabled_blocklists"
-
-                sed -i 's/^name=.*/name=Re-Malware | Not just a normal malware module ✨/' "$MODDIR/module.prop"
-                sed -i 's/^banner=.*/banner=banner_alt.png/' "$MODDIR/module.prop"
-            else
-                blocking_info="Loaded $blocked_mod blocking rules"
-                [ "$blacklist_count" -gt 0 ] && blocking_info="Loaded $((blocked_mod - blacklist_count)) blocking rules + $blacklist_count (blacklist)"
-                status_msg="Status: Protection is enabled ✅ | $blocking_info | ⚙️ Profile: $capitalized_profile${dns_status}"
-                [ "$whitelist_count" -gt 0 ] && status_msg="$status_msg | Whitelist: $whitelist_count"
-                [ "$custom_entries" -gt 0 ] && status_msg="$status_msg | Custom rules: $custom_entries"
-                [ -n "$enabled_blocklists" ] && status_msg="$status_msg | Enabled Blocklists:$enabled_blocklists"
-
-                sed -i 's/^name=.*/name=Re-Malwack | Not just a normal ad-blocker module ✨/' "$MODDIR/module.prop"
-                sed -i 's/^banner=.*/banner=banner.png/' "$MODDIR/module.prop"
-            fi
-        fi
-    fi
-fi
+# Apply module status into module.prop
+update_status
 
 # Check if auto-update is enabled
-if [ "$daily_update" = 1 ]; then
-    # Checking fallback script existance 
+if [ "$daily_update" = "1" ]; then
     if [ -f "$FALLBACK_SCRIPT" ]; then
         log_message INFO "Auto update enabled (fallback mode), ensuring fallback script is running."
-        nohup "$FALLBACK_SCRIPT" >/dev/null 2>&1 &
-        sleep 1
-        if ! kill -0 "$(cat $persist_dir/logs/auto_update.pid 2>/dev/null)" 2>/dev/null; then
-            # This action was taken in case a user reboot the device after installing an update and SOME HOW
-            # the fallback script failed to start again, so we just disable auto update to prevent further issues.
-            log_message ERROR "Failed to start fallback auto update script, disabling auto update completely..."
-            rm -f "$FALLBACK_SCRIPT"
-            sed -i 's/^daily_update=.*/daily_update=0/' "$persist_dir/config.sh"
+        fallback_pid=$(cat "$persist_dir/logs/auto_update.pid" 2>/dev/null)
+        if [ -n "$fallback_pid" ] && kill -0 "$fallback_pid" 2>/dev/null; then
+            log_message INFO "Fallback auto update script already running (PID: $fallback_pid)."
+        else
+            if command -v nohup >/dev/null 2>&1; then
+                nohup sh "$FALLBACK_SCRIPT" >/dev/null 2>&1 &
+            else
+                sh "$FALLBACK_SCRIPT" >/dev/null 2>&1 &
+            fi
+            sleep 1
+            fallback_pid=$(cat "$persist_dir/logs/auto_update.pid" 2>/dev/null)
+            if [ -z "$fallback_pid" ] || ! kill -0 "$fallback_pid" 2>/dev/null; then
+                # In case the fallback script failed to start again after a reboot,
+                # disable auto update to prevent further issues.
+                log_message ERROR "Failed to start fallback auto update script, disabling auto update completely..."
+                rm -f "$FALLBACK_SCRIPT"
+                setConfigProperty "daily_update" "0"
+            fi
         fi
-
-    # Checking crond existance
     elif [ -f "$JOB_FILE" ]; then
         log_message INFO "Auto update enabled (cron mode), verifying crond existence."
-        CRON_PROVIDER=$(detect_cron_provider) || {
-        log_message WARN "No cron provider detected at boot."
-        return
-        }
-        CROND=$(cron_cmd crond)
-        log_message INFO "Found crond, initiating auto update..."
-        log_message INFO "Using $CRON_PROVIDER applets."
-        $CROND -b -c "$JOB_DIR" -L "$persist_dir/logs/auto_update-cron.log"
-        sleep 1.5
-        CROND_PID="$(busybox pgrep -f "crond.*$JOB_DIR" | head -n 1 || true)"
-        [ -n "$CROND_PID" ] && log_message SUCCESS "Crond started! PID: $CROND_PID" || log_message ERROR "Failed to start crond." # No fallbacks here because this SHOULD work else imma-
+        if CRON_PROVIDER=$(detect_cron_provider); then
+            if [ -n "$(find_our_crond_pids "$JOB_DIR" | head -n 1)" ]; then
+                log_message INFO "crond is already running for $JOB_DIR"
+            else
+                CROND=$(cron_cmd crond)
+                log_message INFO "Using $CRON_PROVIDER applets."
+                $CROND -b -c "$JOB_DIR" -L "$persist_dir/logs/auto_update-cron.log"
+                sleep 1.5
+                CROND_PID="$(find_our_crond_pids "$JOB_DIR" | head -n 1 || true)"
+                if [ -n "$CROND_PID" ]; then
+                    log_message SUCCESS "Crond started! PID: $CROND_PID"
+                else
+                    log_message ERROR "Failed to start crond."
+                fi
+            fi
+        else
+            log_message WARN "No cron provider detected at boot."
+        fi
+    else
+        # Config says enabled but no scheduler artifact exists (e.g. after update) - recreate fallback loop
+        log_message WARN "Auto update enabled but scheduler is missing, recreating fallback scheduler."
+        case "$auto_update_interval" in ''|*[!0-9]*) auto_update_interval=12 ;; esac
+        [ "$auto_update_interval" -ge 1 ] && [ "$auto_update_interval" -le 24 ] || auto_update_interval=12
+        auto_update_fallback "$auto_update_interval" || log_message ERROR "Failed to recreate auto update scheduler."
     fi
 fi
 
-# Apply module status into module description
-sed -i "s/^description=.*/description=$status_msg/" "$MODDIR/module.prop"
 log_message INFO "$status_msg"
-
 log_message INFO "service.sh Finished."

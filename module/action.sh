@@ -1,24 +1,26 @@
-# ====== Re-Malwack Action script ======
+#!/system/bin/sh
+# ====== Kavacha Action script ======
 
 # ====== Variables ======
-MODDIR="/data/adb/modules/Re-Malwack"
-persist_dir="/data/adb/Re-Malwack"
+MODDIR="/data/adb/modules/Kavacha"
+persist_dir="/data/adb/Kavacha"
 
-# load config file
-. "$persist_dir/config.sh"
+# Load config file
+[ -f "$persist_dir/config.sh" ] && . "$persist_dir/config.sh"
+action_mode="${action_mode:-0}"
 
 # ====== Functions ======
 
 # 1 - Abort function
-function abort() {
+abort() {
     echo "- $1"
     sleep 0.5
     exit 1
 }
 
 # 2 - April Fools prank function
-function april_fools() {
-    touch $persist_dir/get_pranked
+april_fools() {
+    touch "$persist_dir/get_pranked"
     clear
     echo "!!!!!!!!!!!!!!!!"
     echo "!!!  DANGER  !!!"
@@ -34,14 +36,14 @@ function april_fools() {
     sleep 1
     echo "1..."
     sleep 3
-    am start -a android.intent.action.VIEW -d "https://youtu.be/dQw4w9WgXcQ" 2>&1
+    am start -a android.intent.action.VIEW -d "https://youtu.be/dQw4w9WgXcQ" >/dev/null 2>&1
     echo "- Happy April Fools!"
     exit
 }
 
 # Trigger April Fools prank :)
 # Only starts at April 1st with 50% chance and if the prank hasn't been triggered yet.
-if [ "$(date +%m%d)" = "0401" ] && [ "$(shuf -i 0-1 -n 1)" = "0" ] && [ ! -f "$persist_dir/get_pranked" ]; then
+if [ "$(date +%m%d)" = "0401" ] && [ $(( $(date +%S) % 2 )) -eq 0 ] && [ ! -f "$persist_dir/get_pranked" ]; then
     sleep 2
     echo ""
     echo "- FATAL ERROR OCCURED!"
@@ -53,17 +55,18 @@ fi
 [ "$(date +%m%d)" != "0401" ] && rm -f "$persist_dir/get_pranked" 2>/dev/null
 
 # ====== Main Script ======
-echo '    ____            __         __  '
-echo '   / __ \____ ___  / /      __/ /__'
-echo '  / /_/ / __ `__ \/ / | /| / / //_/'
-echo ' / _, _/ / / / / / /| |/ |/ / ,<   '
-echo '/_/ |_/_/ /_/ /_/_/ |__/|__/_/|_|  '
+echo '██╗  ██╗ █████╗ ██╗   ██╗ █████╗  ██████╗██╗  ██╗ █████╗ '
+echo '██║ ██╔╝██╔══██╗██║   ██║██╔══██╗██╔════╝██║  ██║██╔══██╗'
+echo '█████╔╝ ███████║██║   ██║███████║██║     ███████║███████║'
+echo '██╔═██╗ ██╔══██║╚██╗ ██╔╝██╔══██║██║     ██╔══██║██╔══██║'
+echo '██║  ██╗██║  ██║ ╚████╔╝ ██║  ██║╚██████╗██║  ██║██║  ██║'
+echo '╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝'
 echo " "
 echo "==================================="
 if [ "$action_mode" = "1" ]; then
     # Pause & Resume
-    sh "$MODDIR/rmlwk.sh" -as || abort "[!] Failed to Resume/Pause"
+    sh "$MODDIR/kavacha.sh" --adblock-switch || abort "[!] Failed to Resume/Pause"
 else
     # Update Hosts
-    sh "$MODDIR/rmlwk.sh" --update-hosts --quiet || abort "[!] Failed to update hosts."
+    sh "$MODDIR/kavacha.sh" --update-hosts --quiet || abort "[!] Failed to update hosts."
 fi

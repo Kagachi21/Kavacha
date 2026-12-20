@@ -1,12 +1,13 @@
 #!/system/bin/sh
-# Re-Malwack Import Sources Script
+# Kavacha Import Sources Script
 # ALL respect for the developers of the mentioned modules/apps in this script.
 # ZG089, Re-Malwack founder.
 
 # ====== Variables ======
 ABI="$(getprop ro.product.cpu.abi)"
 PATH="$MODPATH/bin/$ABI:$PATH"
-persistent_dir="/data/adb/Re-Malwack"
+persistent_dir="/data/adb/Kavacha"
+config_file="$persistent_dir/config.sh"
 adaway_json="/sdcard/Download/adaway-backup.json"
 import_done=0
 
@@ -14,9 +15,8 @@ import_done=0
 
 # 1 - Dedup helper function
 dedup_file() {
-    file="$@"
-    for i in $file; do
-        [ -f "$i" ] || continue;
+    for i in "$@"; do
+        [ -f "$i" ] || continue
         awk '!seen[$0]++' "$i" > "$i.tmp" && mv "$i.tmp" "$i"
     done
 }
@@ -40,7 +40,7 @@ bindhosts_import() {
 
     case "$choice" in
         1)
-            ui_print "[*] Replacing Re-Malwack setup with bindhosts setup..."
+            ui_print "[*] Replacing Kavacha setup with bindhosts setup..."
             echo " " > "$dest_sources"
             sources_to_add=$(grep -Ev '^[[:space:]]*#|^[[:space:]]*$' "$bindhosts_sources")
             echo "$sources_to_add" > "$dest_sources"
@@ -55,12 +55,16 @@ bindhosts_import() {
 
     ui_print "[✓] Bindhosts setup imported successfully."
     ui_print "[i] Imported: $sources_count sources, $whitelist_count whitelist entries, $blacklist_count blacklist entries, $custom_count custom rules."
-    
+
     # Create profile
     mkdir -p "$persistent_dir/profiles"
     cp -f "$dest_sources" "$persistent_dir/profiles/bindhosts.txt"
     sed -i '1i# DESC: Imported setup from bindhosts' "$persistent_dir/profiles/bindhosts.txt"
-    grep -q '^profile=' "$config_file" || sed -i '$ a\profile="bindhosts"' "$config_file"
+    if grep -q '^profile=' "$config_file"; then
+        sed -i 's/^profile=.*/profile=bindhosts/' "$config_file"
+    else
+        echo 'profile=bindhosts' >> "$config_file"
+    fi
     ui_print "[i] Created 'bindhosts' profile from imported setup."
 }
 
@@ -78,12 +82,14 @@ bindhosts_import_helper() {
         dest="$persistent_dir/$list_type.txt"
     fi
 
-    [ ! -f "$src" ] && return
+    [ ! -f "$src" ] && return 1
     if grep -vq '^[[:space:]]*#' "$src" && grep -vq '^[[:space:]]*$' "$src"; then
         ui_print "[i] Detected $list_type file with entries..."
         case "$mode" in
             replace) sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' "$src" > "$dest" ;;
         esac
+    else
+        return 1
     fi
 }
 
@@ -159,29 +165,34 @@ import_adaway_data() {
     mkdir -p "$persistent_dir/profiles"
     cp -f "$src_file" "$persistent_dir/profiles/AdAway.txt"
     sed -i '1i# DESC: Imported setup from AdAway backup' "$persistent_dir/profiles/AdAway.txt"
-    grep -q '^profile=' "$config_file" || sed -i '$ a\profile="AdAway"' "$config_file"
+    if grep -q '^profile=' "$config_file"; then
+        sed -i 's/^profile=.*/profile=AdAway/' "$config_file"
+    else
+        echo 'profile=AdAway' >> "$config_file"
+    fi
     ui_print "[i] Created 'AdAway' profile from imported setup."
 }
 
 # ====== Main Script ======
 
 # Exec perms for jq
-chmod +x $MODPATH/bin/$ABI/jq
+[ -f "$MODPATH/bin/$ABI/jq" ] && chmod +x "$MODPATH/bin/$ABI/jq"
 # AdAway import if backup exists
-if [ -f "$adaway_json" ]; then
+if [ -f "$adaway_json" ] && [ -x "$MODPATH/bin/$ABI/jq" ]; then
     import_adaway_data
     import_done=1
 fi
 
 # Detect other modules and run imports (only if not already imported)
 for module in /data/adb/modules/*; do
+    [ -d "$module" ] || continue
     module_id="$(grep_prop id "${module}/module.prop")"
     [ -z "$module_id" ] && continue
     module_name="$(grep_prop name "${module}/module.prop")"
-    # skip if we got into our own module or any other module that 
+    # skip if we got into our own module (new or legacy) or any other module that
     # is disabled already.
-    if [ "${module_id}" == "Re-Malwack" ] || [ -f "/data/adb/modules/$module_id/disable" ] || [ ! -f "/data/adb/modules/$module_id/system/etc/hosts" ]; then
-        continue;
+    if [ "$module_id" = "Kavacha" ] || [ "$module_id" = "Re-Malwack" ] || [ -f "/data/adb/modules/$module_id/disable" ] || [ ! -f "/data/adb/modules/$module_id/system/etc/hosts" ]; then
+        continue
     fi
     # force disable systemless hosts module
     [ "$module_id" = "hosts" ] && touch /data/adb/modules/hosts/disable
@@ -220,4 +231,4 @@ for module in /data/adb/modules/*; do
 done
 
 # Dedup everything at the end just in case
-dedup_file $persistent_dir/{sources,whitelist,blacklist}.txt
+dedup_file "$persistent_dir/sources.txt" "$persistent_dir/whitelist.txt" "$persistent_dir/blacklist.txt"

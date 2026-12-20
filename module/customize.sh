@@ -1,10 +1,11 @@
-ui_print '          ____            __         __  '
-ui_print '         / __ \____ ___  / /      __/ /__'
-ui_print '        / /_/ / __ `__ \/ / | /| / / //_/'
-ui_print '       / _, _/ / / / / / /| |/ |/ / ,<   '
-ui_print '      /_/ |_/_/ /_/ /_/_/ |__/|__/_/|_|  '                   
+ui_print '██╗  ██╗ █████╗ ██╗   ██╗ █████╗  ██████╗██╗  ██╗ █████╗ '
+ui_print '██║ ██╔╝██╔══██╗██║   ██║██╔══██╗██╔════╝██║  ██║██╔══██╗'
+ui_print '█████╔╝ ███████║██║   ██║███████║██║     ███████║███████║'
+ui_print '██╔═██╗ ██╔══██║╚██╗ ██╔╝██╔══██║██║     ██╔══██║██╔══██║'
+ui_print '██║  ██╗██║  ██║ ╚████╔╝ ██║  ██║╚██████╗██║  ██║██║  ██║'
+ui_print '╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝'
 ui_print " "
-ui_print "   Welcome to Re-Malwack installation wizard!"
+ui_print "   Welcome to Kavacha installation wizard!"
 sleep 0.2
 ui_print ""
 ui_print " ----------------------------------"
@@ -29,7 +30,7 @@ root_manager=""
 root_version=""
 command -v magisk >/dev/null 2>&1 && root_manager="Magisk/Variants" && root_version="$MAGISK_VER"
 [ "$KSU" = "true" ] && root_manager="KernelSU" && root_version="$KSU_VER_CODE"
-[ "$APATCH" = "true" ] && root_manager="APatch" && root_version="$(cat "/data/adb/ap/version")"
+[ "$APATCH" = "true" ] && root_manager="APatch" && root_version="$(cat "/data/adb/ap/version" 2>/dev/null)"
 
 # Output
 if [ -n "$root_version" ]; then
@@ -53,20 +54,36 @@ $BOOTMODE || abort "[!] Not supported to install in recovery"
 pm list packages | grep -q org.adaway && abort "[✗] Adaway detected, Please uninstall to prevent conflicts, backup your setup optionally before uninstalling in case you want to import your setup."
 
 # Add a persistent directory to save configuration
-ui_print "[*] Preparing Re-Malwack environment"
-persistent_dir="/data/adb/Re-Malwack"
+ui_print "[*] Preparing Kavacha environment"
+persistent_dir="/data/adb/Kavacha"
+legacy_persistent_dir="/data/adb/Re-Malwack"
 config_file="$persistent_dir/config.sh"
+
+# Migrate legacy Re-Malwack data (config, profiles, whitelist, blacklist, logs...)
+if [ ! -d "$persistent_dir" ] && [ -d "$legacy_persistent_dir" ]; then
+    ui_print "[*] Migrating data from legacy Re-Malwack installation..."
+    if mv "$legacy_persistent_dir" "$persistent_dir" 2>/dev/null; then
+        ui_print "[✓] Legacy data migrated to $persistent_dir"
+    elif cp -a "$legacy_persistent_dir" "$persistent_dir" 2>/dev/null || cp -r "$legacy_persistent_dir" "$persistent_dir" 2>/dev/null; then
+        rm -rf "$legacy_persistent_dir" 2>/dev/null
+        ui_print "[✓] Legacy data copied to $persistent_dir"
+    else
+        ui_print "[!] Failed to migrate legacy data, starting fresh."
+    fi
+fi
+
 if [ ! -d "$persistent_dir" ]; then # if persistent directory not created (first install)
     mkdir -p "$persistent_dir"
     touch "$persistent_dir/first_install_flag"
 fi
-mkdir -p "$persistent_dir/profiles"
+mkdir -p "$persistent_dir/profiles" "$persistent_dir/logs" "$persistent_dir/counts" "$persistent_dir/cache"
 touch "$config_file"
 touch "$persistent_dir/blacklist.txt"
 touch "$persistent_dir/whitelist.txt"
 for type in block_porn block_gambling block_fakenews block_social block_trackers block_safebrowsing daily_update adblock_switch action_mode dns_logging; do
     grep -q "^$type=" "$config_file" || echo "$type=0" >> "$config_file"
 done
+grep -q "^auto_update_interval=" "$config_file" || echo "auto_update_interval=12" >> "$config_file"
 
 detect_key_press() {
     timeout_seconds=10
@@ -110,52 +127,51 @@ detect_key_press() {
 # set permissions
 chmod +x $MODPATH/*.sh
 
-
 # Initialize hosts files
 mkdir -p $MODPATH/system/etc
 rm -rf $persistent_dir/logs/* 2>/dev/null
 rm -rf $persistent_dir/cache/* 2>/dev/null
 
 update_profile() {
-    local prof_file="$1"
-    local dest_file="$2"
-    local profile_name="$3"
+    prof_file="$1"
+    dest_file="$2"
+    profile_name="$3"
     if [ ! -s "$dest_file" ]; then
         cp -f "$prof_file" "$dest_file"
-    else
-        # Stage 1 & 2: Preserve OFF states from current sources.txt and apply to new profile
-        awk '
-        NR==FNR {
-            if (/^# OFF # /) {
-                off_urls[$4] = 1
+        return
+    fi
+
+    # Stage 1 & 2: Preserve OFF states from current sources.txt and apply to new profile
+    awk '
+    NR==FNR {
+        if (/^# OFF # /) {
+            off_urls[$4] = 1
+        }
+        next
+    }
+    {
+        if (/^# OFF # /) {
+            url = $4
+        } else if ($1 !~ /^#/) {
+            url = $1
+            if (off_urls[url] == 1) {
+                $0 = "# OFF # " $0
             }
+        } else {
+            url = ""
+        }
+
+        if (url == "") {
+            print $0
             next
         }
-        {
-            if (/^# OFF # /) {
-                url = $4
-            } else if ($1 !~ /^#/) {
-                url = $1
-                if (off_urls[url] == 1) {
-                    $0 = "# OFF # " $0
-                }
-            } else {
-                url = ""
-            }
-            
-            if (url == "") {
-                print $0
-                next
-            }
-            
-            if (!seen[url]++) {
-                print $0
-            }
+
+        if (!seen[url]++) {
+            print $0
         }
-        ' "$dest_file" "$prof_file" > "${dest_file}.tmp"
-        
-        mv -f "${dest_file}.tmp" "$dest_file"
-    fi
+    }
+    ' "$dest_file" "$prof_file" > "${dest_file}.tmp"
+    mv -f "${dest_file}.tmp" "$dest_file"
 
     # Stage 3: Apply customizations (removed and added sources)
     if [ -s "$persistent_dir/profiles/${profile_name}_removed.txt" ]; then
@@ -169,15 +185,16 @@ update_profile() {
             dom = ($1 == "#" && $2 == "OFF" && $3 == "#") ? $4 : $1;
             if (!(dom in removed)) print $0;
         }' "$persistent_dir/profiles/${profile_name}_removed.txt" "$dest_file" > "${dest_file}.tmp"
-        mv "${dest_file}.tmp" "$dest_file"
+        mv -f "${dest_file}.tmp" "$dest_file"
     fi
     if [ -s "$persistent_dir/profiles/${profile_name}_added.txt" ]; then
-        [ -s "$dest_file" ] && tail -c1 "$dest_file" | grep -qv $'\n' && echo "" >> "$dest_file"
+        [ -s "$dest_file" ] && [ "$(tail -c 1 "$dest_file" | wc -l)" -eq 0 ] && echo "" >> "$dest_file"
         # Merge _added.txt into dest_file:
         # - If URL already in base: replace base entry with user's version (preserves name)
-        # - If URL only in _added.txt: append it
+        # - If URL only in _added.txt: append it (in the order of _added.txt)
         awk 'NR==FNR {
             actual = ($1 == "#" && $2 == "OFF" && $3 == "#") ? $4 : $1;
+            if (!(actual in user_lines)) order[++n] = actual;
             user_lines[actual] = $0;
             next;
         }
@@ -191,9 +208,11 @@ update_profile() {
             }
         }
         END {
-            for (url in user_lines) print user_lines[url];
+            for (i = 1; i <= n; i++) {
+                if (order[i] in user_lines) print user_lines[order[i]];
+            }
         }' "$persistent_dir/profiles/${profile_name}_added.txt" "$dest_file" > "${dest_file}.tmp"
-        mv "${dest_file}.tmp" "$dest_file"
+        mv -f "${dest_file}.tmp" "$dest_file"
     fi
 }
 
@@ -210,7 +229,7 @@ else
     detected_profile="aggressive"
 fi
 
-current_profile=$(grep "^profile=" "$config_file" 2>/dev/null | cut -d= -f2)
+current_profile=$(grep "^profile=" "$config_file" 2>/dev/null | cut -d= -f2 | tr -d '"')
 
 if [ "$current_profile" = "custom" ] && [ -f "$persistent_dir/sources.txt" ]; then
     mkdir -p "$persistent_dir/profiles"
@@ -259,12 +278,12 @@ awk '
     } else {
         url = ""
     }
-    
+
     if (url == "") {
         print $0
         next
     }
-    
+
     if (!seen[url]++) {
         print $0
     }
@@ -281,8 +300,16 @@ mv -f "$persistent_dir/sources.txt.tmp" "$persistent_dir/sources.txt"
     sed -i "s/^adblock_switch=1/adblock_switch=0/" $persistent_dir/config.sh
 }
 
-# Check if hosts file exists so that we can migrate it
+# Migrate existing hosts file from previous module directory (Kavacha update or legacy Re-Malwack)
+migrated_hosts=""
 if [ -s /data/adb/modules/Re-Malwack/system/etc/hosts ]; then
+    migrated_hosts="/data/adb/modules/Re-Malwack/system/etc/hosts"
+elif [ -s /data/adb/modules/Kavacha/system/etc/hosts ] && [ ! -f /data/adb/modules/Kavacha/remove ]; then
+    # In-place update: reuse the hosts file from the installed module
+    migrated_hosts="/data/adb/modules/Kavacha/system/etc/hosts"
+fi
+
+if [ -n "$migrated_hosts" ] && [ -s "$migrated_hosts" ] && [ "$migrated_hosts" != "$MODPATH/system/etc/hosts" ]; then
     ui_print "[*] migrating existing hosts file to module directory"
     ui_print " "
     ui_print "################## NOTE ##################"
@@ -290,15 +317,21 @@ if [ -s /data/adb/modules/Re-Malwack/system/etc/hosts ]; then
     ui_print "[i] Please update hosts manually to apply the new profile updates."
     ui_print "############################################"
     ui_print " "
-    mv -f /data/adb/modules/Re-Malwack/system/etc/hosts $MODPATH/system/etc/hosts
+    mv -f "$migrated_hosts" "$MODPATH/system/etc/hosts"
     status_msg="Status: Reboot required to apply module updates 🔃"
     sed -i "s/^description=.*/description=$status_msg/" "$MODPATH/module.prop"
 # Otherwise, initialize hosts (first-time installation or missing hosts file)
-else
+elif [ ! -s "$MODPATH/system/etc/hosts" ]; then
     # Check internet connection
-    if ping -c 1 -w 5 8.8.8.8 &>/dev/null; then
+    has_internet=0
+    if ping -c 1 -W 5 8.8.8.8 >/dev/null 2>&1 || ping -c 1 -w 5 8.8.8.8 >/dev/null 2>&1; then
+        has_internet=1
+    elif curl -fsS --max-time 5 https://raw.githubusercontent.com >/dev/null 2>&1; then
+        has_internet=1
+    fi
+    if [ "$has_internet" -eq 1 ]; then
         ui_print "[i] Initializing hosts for first time installation 🏰"
-        if ! sh $MODPATH/rmlwk.sh --update-hosts --quiet; then
+        if ! sh "$MODPATH/kavacha.sh" --update-hosts --quiet; then
             ui_print "[✗] Failed to initialize script"
             # Extract version from module.prop
             module_version=$(grep_prop version $MODPATH/module.prop)
@@ -307,16 +340,16 @@ else
                 # Extract base version commit hash & branch (ex: 5ex77xx@main) from version string
                 base_version=$(echo "$module_version" | sed 's/-test.*//')
                 build_id=$(echo "$module_version" | sed 's/.*(\(.*\)).*/\1/' | sed 's/\//_/g')
-                tarFileName="/sdcard/Download/Re-Malwack_${base_version}-${build_id}_install_log_$(date +%Y-%m-%d_%H%M%S).tgz"
+                tarFileName="/sdcard/Download/Kavacha_${base_version}-${build_id}_install_log_$(date +%Y-%m-%d_%H%M%S).tgz"
             else
                 # Regular release version
                 clean_version=$(echo "$module_version" | sed 's/\//_/g')
-                tarFileName="/sdcard/Download/Re-Malwack_${clean_version}_install_log_$(date +%Y-%m-%d_%H%M%S).tgz"
+                tarFileName="/sdcard/Download/Kavacha_${clean_version}_install_log_$(date +%Y-%m-%d_%H%M%S).tgz"
             fi
             # Bundle all logs and zip them
-            tar -czvf "${tarFileName}" --exclude="$persistent_dir" -C $persistent_dir logs
+            tar -czvf "${tarFileName}" -C "$persistent_dir" logs 2>/dev/null
             # cleanup in case of failure
-            rm -rf /data/adb/Re-Malwack 2>/dev/null
+            rm -rf "$persistent_dir" 2>/dev/null
             abort "[i] Logs are saved in ${tarFileName}"
         fi
         status_msg="Status: Reboot required to apply changes 🔃 (First time install)"
@@ -325,7 +358,7 @@ else
         ui_print "[i] No internet connection, skipping hosts initialization."
         ui_print "[i] It is recommended to initialize hosts update after reboot."
         # Create empty hosts file
-        printf "127.0.0.1 localhost\n::1 localhost" > $MODPATH/system/etc/hosts
+        printf "127.0.0.1 localhost\n::1 localhost\n" > "$MODPATH/system/etc/hosts"
         status_msg="Status: Reboot required [Offline Mode] 🔃"
         touch "$persistent_dir/mode_ready"
         sed -i "s/^description=.*/description=$status_msg/" "$MODPATH/module.prop"
@@ -333,18 +366,21 @@ else
 fi
 
 # set hosts file permissions for all cases
-chmod 0644 $MODPATH/system/etc/hosts
+chmod 0644 "$MODPATH/system/etc/hosts"
 
-# Create symlink on install for ksu/ap
+# Create symlinks on install for ksu/ap (kavacha + legacy rmlwk alias)
 for i in /data/adb/ap/bin /data/adb/ksu/bin; do
-    [ -d "$i" ] && ln -sf "$MODPATH/rmlwk.sh" "$i/rmlwk"
+    [ -d "$i" ] || continue
+    ln -sf "$MODPATH/kavacha.sh" "$i/kavacha"
+    ln -sf "$MODPATH/kavacha.sh" "$i/rmlwk"
 done
 
 # Zygisk Setup
-if [ "$dns_logging" = "1" ] && [ -d "$MODPATH/zygisk_opt" ]; then
+if [ "${dns_logging:-0}" = "1" ] && [ -d "$MODPATH/zygisk_opt" ]; then
     ui_print "[*] Preparing Zygisk binaries..."
     mv "$MODPATH/zygisk_opt" "$MODPATH/zygisk"
 fi
 
 # Cleanup
-rm -f $MODPATH/import.sh && rm -rf $MODPATH/bin
+rm -f "$MODPATH/import.sh"
+rm -rf "$MODPATH/bin"
